@@ -223,8 +223,8 @@
       <input type="number" step="0.1" id="bodyWeightInput" placeholder="79.8" onchange="saveDraft()" />
     </div>
     <div class="metric-box">
-      <label id="stepsLabel">الخطوات (اختياري — من الساعة)</label>
-      <input type="number" id="stepsInput" placeholder="Auto / تلقائي" onchange="saveDraft()" />
+      <label id="stepsLabel">الخطوات (اختياري — يدوي)</label>
+      <input type="number" id="stepsInput" placeholder="8000" onchange="saveDraft()" />
     </div>
   </div>
 
@@ -283,6 +283,11 @@
 </div>
 
 <script>
+// ==================== Default Cloud Connection (Embedded) ====================
+const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxHLYPfsaHWcws4jFuXgUcfW1qsofanC9QyUw1FWTkWFvnyR6DstNrM-sagT-uHhvHV/exec';
+const DEFAULT_CLOUD_TOKEN = '3717037';
+const LEGACY_SCRIPT_ID = 'AKfycbx5rGfQTeb5VNCXIVLh4_Brx6BWRPraphDqK36ElFb8a8QPTCyJqhAofzZJrdfObZ03';
+
 // ==================== Bilingual Dictionary (AR / EN) ====================
 const I18N = {
   ar: {
@@ -294,13 +299,13 @@ const I18N = {
     dayLabel: 'يوم',
     restShort: 'راحة',
     bwLabel: 'وزن الجسم الصباحي (كغم)',
-    stepsLabel: 'الخطوات (اختياري — تُجلب من الساعة)',
-    stepsPlaceholder: 'تلقائي من الساعة',
+    stepsLabel: 'الخطوات (اختياري — يدوي)',
+    stepsPlaceholder: 'مثلاً: 8500',
     notesPlaceholder: 'ملاحظات الحصة (طاقة التمرين، راحة المفاصل، ملاحظة لـ Gemini)...',
     finishBtn: '✅ إنهاء الحصة وحفظ التقرير',
     savingBtn: '⏳ جاري الحفظ والإرسال...',
     restCardTitle: 'يوم راحة واستشفاء عضلي',
-    restCardDesc: 'لا توجد تمارين مقاومة اليوم. حافظ على هدف المشي (8,000 – 10,000 خطوة)؛ ستُجلب خطواتك تلقائياً من الساعة عند منتصف الليل، أو يمكنك إدخالها يدوياً أعلاه والضغط على زر الحفظ.',
+    restCardDesc: 'لا توجد تمارين مقاومة اليوم. حافظ على هدف المشي (8,000 – 10,000 خطوة)؛ يمكنك إدخال خطوات اليوم أعلاه والضغط على زر الحفظ، أو تركها للتقرير الشهري.',
     primaryTag: 'تمرين أساسي',
     altTag: 'تمرين بديل',
     targetLabel: 'المستهدف',
@@ -344,13 +349,13 @@ const I18N = {
     dayLabel: 'Day',
     restShort: 'Rest',
     bwLabel: 'Morning Body Weight (kg)',
-    stepsLabel: 'Daily Steps (Optional — Auto Smartwatch)',
-    stepsPlaceholder: 'Auto from watch',
+    stepsLabel: 'Daily Steps (Optional — Manual)',
+    stepsPlaceholder: 'e.g. 8500',
     notesPlaceholder: 'Session notes (energy level, joint comfort, notes for Gemini)...',
     finishBtn: '✅ Finish Session & Save Report',
     savingBtn: '⏳ Saving & Syncing...',
     restCardTitle: 'Active Recovery & Rest Day',
-    restCardDesc: 'No resistance training today. Aim for 8,000 – 10,000 steps; watch steps sync automatically at midnight, or enter them manually above and tap Save.',
+    restCardDesc: 'No resistance training today. Aim for 8,000 – 10,000 steps; log your steps above and tap Save, or leave blank for monthly summary.',
     primaryTag: 'Primary',
     altTag: 'Alternative',
     targetLabel: 'Target',
@@ -636,12 +641,20 @@ const ephemeralImageMemory = new Map();
 
 function getCfg() {
   try {
-    return Object.assign(
-      { url: '', token: '3717037', ttlHours: 48, lang: 'ar' },
-      JSON.parse(localStorage.getItem(STORAGE_KEYS.CFG) || '{}')
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CFG) || '{}');
+    const cfg = Object.assign(
+      { url: DEFAULT_CLOUD_URL, token: DEFAULT_CLOUD_TOKEN, ttlHours: 48, lang: 'ar' },
+      saved
     );
+    // Auto-migrate if empty or pointing to legacy deployment URL
+    if (!cfg.url || cfg.url.includes(LEGACY_SCRIPT_ID)) {
+      cfg.url = DEFAULT_CLOUD_URL;
+      cfg.token = DEFAULT_CLOUD_TOKEN;
+      localStorage.setItem(STORAGE_KEYS.CFG, JSON.stringify(cfg));
+    }
+    return cfg;
   } catch {
-    return { url: '', token: '3717037', ttlHours: 48, lang: 'ar' };
+    return { url: DEFAULT_CLOUD_URL, token: DEFAULT_CLOUD_TOKEN, ttlHours: 48, lang: 'ar' };
   }
 }
 
@@ -1044,6 +1057,7 @@ async function finishWorkout() {
       }
       showToast('✅ ' + (data.message || 'Saved!'));
       renderSession();
+      loadHistoryFromCloud();
     } else {
       throw new Error(data.error || 'Server error');
     }
@@ -1113,8 +1127,8 @@ async function loadHistoryFromCloud() {
 // ==================== Settings & Helpers ====================
 function openSettings() {
   const cfg = getCfg();
-  document.getElementById('cfgUrl').value = cfg.url || '';
-  document.getElementById('cfgToken').value = cfg.token || '3717037';
+  document.getElementById('cfgUrl').value = cfg.url || DEFAULT_CLOUD_URL;
+  document.getElementById('cfgToken').value = cfg.token || DEFAULT_CLOUD_TOKEN;
   document.getElementById('cfgTtl').value = String(cfg.ttlHours ?? 48);
   updateStorageMeter();
   document.getElementById('settingsModal').classList.add('open');
@@ -1129,8 +1143,8 @@ function closeSettings(e) {
 function saveSettings() {
   const existing = getCfg();
   const cfg = {
-    url: document.getElementById('cfgUrl').value.trim(),
-    token: document.getElementById('cfgToken').value.trim() || '3717037',
+    url: document.getElementById('cfgUrl').value.trim() || DEFAULT_CLOUD_URL,
+    token: document.getElementById('cfgToken').value.trim() || DEFAULT_CLOUD_TOKEN,
     ttlHours: Number(document.getElementById('cfgTtl').value),
     lang: existing.lang || 'ar'
   };
