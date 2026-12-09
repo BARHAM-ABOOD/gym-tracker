@@ -237,7 +237,6 @@
   <button id="finishBtn" class="btn-finish" onclick="finishWorkout()"></button>
 </div>
 
-<!-- Image Preview Modal (Ephemeral RAM only, zero disk cache) -->
 <div id="imgModal" class="modal-backdrop" onclick="closeImgModal(event)">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div class="modal-header">
@@ -248,7 +247,6 @@
   </div>
 </div>
 
-<!-- Settings & Cache Control Modal -->
 <div id="settingsModal" class="modal-backdrop" onclick="closeSettings(event)">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div class="modal-header">
@@ -279,10 +277,8 @@
 </div>
 
 <script>
-// ==================== Default Cloud Connection (Embedded) ====================
 const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxbjktz6_nNW_xUg65dXdeMcn6YCJg62eAeVQfVxgB7SRf2KwLbykBlIbYBJz0Pkmhu/exec';
 
-// ==================== Bilingual Dictionary (AR / EN) ====================
 const I18N = {
   ar: {
     appTitle: 'سجل التمارين',
@@ -316,7 +312,7 @@ const I18N = {
     loadingImg: '⏳ جاري جلب الصورة من Google Drive...',
     noUrlImg: 'يرجى وضع رابط Google Apps Script في الإعدادات أولاً.',
     imgNotFound: 'الصورة غير متوفرة في مجلد تمارين بعد.',
-    imgNetErr: 'تعذر جلب الصورة من Google Drive. تأكد أن النشر مضبوط على Anyone.',
+    imgNetErr: 'تعذر جلب الصورة من Google Drive.',
     cfgModalTitle: '⚙️ إعدادات الربط وإدارة الكاش',
     cfgUrlLabel: 'رابط Google Apps Script (Web App URL)',
     cfgTtlLabel: 'التنظيف التلقائي لمسودات التخزين المؤقت (TTL)',
@@ -331,7 +327,6 @@ const I18N = {
     toastSavedCfg: 'تم حفظ الإعدادات.',
     toastEnterUrl: 'أدخل رابط Google Apps Script في الإعدادات أولاً.',
     toastOfflineQueued: '⚠️ الهاتف غير متصل بالإنترنت؛ حُفظ التقرير محلياً وسيُرفع فور عودة الشبكة.',
-    toastServerBlocked: '⚠️ تعذر وصول الطلب إلى Google Apps Script (تأكد أن صلاحية النشر Anyone). حُفظ التقرير في الطابور.',
     toastFlushed: '✅ تم إرسال التقارير المعلقة إلى السحابة.'
   },
   en: {
@@ -366,7 +361,7 @@ const I18N = {
     loadingImg: '⏳ Fetching image from Google Drive...',
     noUrlImg: 'Please enter your Google Apps Script Web App URL in Settings first.',
     imgNotFound: 'Image not yet uploaded to the Drive folder.',
-    imgNetErr: 'Failed to fetch image from Google Drive. Ensure deployment access is set to Anyone.',
+    imgNetErr: 'Failed to fetch image from Google Drive.',
     cfgModalTitle: '⚙️ Cloud Sync & Cache Settings',
     cfgUrlLabel: 'Google Apps Script Web App URL',
     cfgTtlLabel: 'Auto-Cleanup Timer for Local Cache (TTL)',
@@ -381,12 +376,10 @@ const I18N = {
     toastSavedCfg: 'Settings saved.',
     toastEnterUrl: 'Please enter the Google Apps Script URL in Settings first.',
     toastOfflineQueued: '⚠️ Phone is offline: Report saved locally and will auto-upload once online.',
-    toastServerBlocked: '⚠️ Request blocked by Google Apps Script (verify deployment is set to Anyone). Saved to queue.',
     toastFlushed: '✅ Queued reports uploaded to cloud.'
   }
 };
 
-// ==================== Full 10-Day Bilingual Workout Program ====================
 const PROGRAM = [
   {
     day: 1, code: '1A',
@@ -622,12 +615,11 @@ const PROGRAM = [
   }
 ];
 
-// ==================== Local Cache & TTL Auto-Cleanup ====================
 const STORAGE_KEYS = {
-  CFG: 'gym_cfg_v5',
-  DRAFT: 'gym_draft_v5',
-  QUEUE: 'gym_offline_queue_v5',
-  HISTORY: 'gym_history_cache_v5'
+  CFG: 'gym_cfg_v6',
+  DRAFT: 'gym_draft_v6',
+  QUEUE: 'gym_offline_queue_v6',
+  HISTORY: 'gym_history_cache_v6'
 };
 
 const ephemeralImageMemory = new Map();
@@ -689,6 +681,11 @@ function toggleLang() {
 }
 
 function runAutoCacheCleanup() {
+  // مسح أي طوابير قديمة من الإصدارات السابقة لمنع التكرار
+  ['gym_offline_queue_v1', 'gym_offline_queue_v2', 'gym_offline_queue_v3', 'gym_offline_queue_v5'].forEach(k => {
+    localStorage.removeItem(k);
+  });
+
   const cfg = getCfg();
   const ttlMs = Number(cfg.ttlHours) * 3600 * 1000;
   const now = Date.now();
@@ -745,7 +742,6 @@ function updateStorageMeter() {
   if (el) el.textContent = (bytes / 1024).toFixed(2) + ' KB';
 }
 
-// ==================== App State & Rendering ====================
 let currentDay = 1;
 let sessionStartNotified = false;
 let historyMap = {};
@@ -769,5 +765,427 @@ function initDaysStrip() {
   const strip = document.getElementById('daysStrip');
   strip.innerHTML = PROGRAM.map(d => `
     <div class="day-pill ${d.day === currentDay ? 'active' : ''} ${d.isRest ? 'rest' : ''}" onclick="selectDay(${d.day})">
-      <strong>${t('dayLabel')}${d.day}</strong>
-      <span>${d.isRest ? t('
+      <strong>${t('dayLabel')} ${d.day}</strong>
+      <span>${d.isRest ? t('restShort') : d.code}</span>
+    </div>
+  `).join('');
+}
+
+function selectDay(dayNum) {
+  currentDay = dayNum;
+  sessionStartNotified = false;
+  initDaysStrip();
+  renderSession();
+  saveDraft();
+}
+
+function getDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.DRAFT) || '{}');
+  } catch { return {}; }
+}
+
+function renderSession() {
+  const lang = getCfg().lang || 'ar';
+  const isAr = lang === 'ar';
+  const dayObj = PROGRAM.find(d => d.day === currentDay) || PROGRAM[0];
+
+  document.getElementById('sessionTitle').textContent = isAr ? dayObj.titleAr : dayObj.titleEn;
+  document.getElementById('sessionSub').textContent = isAr ? dayObj.subAr : dayObj.subEn;
+  document.getElementById('todayDateLabel').textContent = getLocalDateStr();
+
+  const draft = getDraft();
+  if (draft.bodyWeight) document.getElementById('bodyWeightInput').value = draft.bodyWeight;
+  if (draft.steps) document.getElementById('stepsInput').value = draft.steps;
+  if (draft.notes) document.getElementById('sessionNotes').value = draft.notes;
+
+  const container = document.getElementById('exercisesContainer');
+  if (dayObj.isRest) {
+    container.innerHTML = `
+      <div class="ex-card" style="text-align:center; padding:24px;">
+        <div style="font-size:2rem; margin-bottom:8px;">🚶‍♂️</div>
+        <h3 style="margin:0 0 6px;">${t('restCardTitle')}</h3>
+        <p style="color:var(--muted); font-size:0.86rem; margin:0; line-height:1.5;">
+          ${t('restCardDesc')}
+        </p>
+      </div>`;
+    return;
+  }
+
+  const savedExercises = (draft.days && draft.days[currentDay]) || {};
+
+  container.innerHTML = dayObj.exercises.map(ex => {
+    const exState = savedExercises[ex.id] || { isAlt: false, sets: [] };
+    const isAlt = !!exState.isAlt;
+    const primaryTitle = isAr
+      ? (isAlt ? ex.altNameAr : ex.nameAr)
+      : (isAlt ? ex.altNameEn : ex.nameEn);
+    const secondaryTitle = isAr
+      ? (isAlt ? ex.altNameEn : ex.nameEn)
+      : (isAlt ? ex.altNameAr : ex.nameAr);
+    const activeImg = isAlt ? ex.altImg : ex.img;
+    const muscleLabel = isAr ? ex.muscleAr : ex.muscleEn;
+
+    const last = historyMap[ex.id];
+    const lastText = last && last.sets && last.sets.length
+      ? `${t('lastPerf')} (${last.date}): ` + last.sets.map(s => `${s.weight}kg×${s.reps}`).join(' | ')
+      : '';
+
+    let setsHtml = '';
+    for (let i = 0; i < ex.setsCount; i++) {
+      const sVal = exState.sets[i] || { weight: '', reps: '', done: false };
+      setsHtml += `
+        <div class="set-row">
+          <span class="set-label">${t('setLabel')} ${i + 1}</span>
+          <input type="number" step="0.5" class="set-input" placeholder="${t('weightPlaceholder')}"
+            value="${sVal.weight}" oninput="onSetInput('${ex.id}', ${i}, 'weight', this.value)" />
+          <input type="number" class="set-input" placeholder="${t('repsPlaceholder')} (${ex.reps})"
+            value="${sVal.reps}" oninput="onSetInput('${ex.id}', ${i}, 'reps', this.value)" />
+          <button class="check-set ${sVal.done ? 'done' : ''}" onclick="toggleSetDone('${ex.id}', ${i}, this)">✓</button>
+        </div>`;
+    }
+
+    return `
+      <div class="ex-card ${isAlt ? 'is-alt' : ''}" id="card_${ex.id}">
+        <div class="ex-top">
+          <div class="ex-svg">${getMuscleSvg(ex.muscleEn)}</div>
+          <div class="ex-info">
+            <div class="ex-meta">
+              <span class="tag">${muscleLabel}</span>
+              <span class="tag ${isAlt ? 'alt' : ''}">${isAlt ? t('altTag') : t('primaryTag')}</span>
+            </div>
+            <div class="ex-title">${primaryTitle}</div>
+            <div class="ex-sub-title">${secondaryTitle}</div>
+            <div class="ex-target">${t('targetLabel')}: ${ex.setsCount} ${t('setsUnit')} × ${ex.reps} ${t('repsUnit')}</div>
+            ${lastText ? `<div class="last-perf">📈 ${lastText}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="ex-actions">
+          <button class="btn-sm" onclick="viewExerciseImage('${primaryTitle.replace(/'/g, '')}', '${activeImg}')">
+            ${t('viewImgBtn')}
+          </button>
+          <button class="btn-sm ${isAlt ? 'alt-active' : ''}" onclick="toggleAlternative('${ex.id}')">
+            ${isAlt ? t('switchToPrimaryBtn') : t('switchToAltBtn')}
+          </button>
+        </div>
+
+        <div class="sets-grid">${setsHtml}</div>
+      </div>`;
+  }).join('');
+}
+
+function notifySessionStartedOnce() {
+  if (sessionStartNotified) return;
+  sessionStartNotified = true;
+  const cfg = getCfg();
+  if (!cfg.url) return;
+  const dayObj = PROGRAM.find(d => d.day === currentDay);
+  fetch(cfg.url, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'session_start',
+      date: getLocalDateStr(),
+      sessionCode: dayObj ? dayObj.code : ''
+    })
+  }).catch(() => {});
+}
+
+function onSetInput(exId, setIdx, field, val) {
+  notifySessionStartedOnce();
+  const draft = getDraft();
+  draft.days = draft.days || {};
+  draft.days[currentDay] = draft.days[currentDay] || {};
+  draft.days[currentDay][exId] = draft.days[currentDay][exId] || { isAlt: false, sets: [] };
+  draft.days[currentDay][exId].sets[setIdx] = draft.days[currentDay][exId].sets[setIdx] || { weight: '', reps: '', done: false };
+  draft.days[currentDay][exId].sets[setIdx][field] = val;
+  draft.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(draft));
+}
+
+function toggleSetDone(exId, setIdx, btn) {
+  notifySessionStartedOnce();
+  const draft = getDraft();
+  draft.days = draft.days || {};
+  draft.days[currentDay] = draft.days[currentDay] || {};
+  draft.days[currentDay][exId] = draft.days[currentDay][exId] || { isAlt: false, sets: [] };
+  draft.days[currentDay][exId].sets[setIdx] = draft.days[currentDay][exId].sets[setIdx] || { weight: '', reps: '', done: false };
+  const newState = !draft.days[currentDay][exId].sets[setIdx].done;
+  draft.days[currentDay][exId].sets[setIdx].done = newState;
+  btn.classList.toggle('done', newState);
+  draft.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(draft));
+}
+
+function toggleAlternative(exId) {
+  const draft = getDraft();
+  draft.days = draft.days || {};
+  draft.days[currentDay] = draft.days[currentDay] || {};
+  draft.days[currentDay][exId] = draft.days[currentDay][exId] || { isAlt: false, sets: [] };
+  draft.days[currentDay][exId].isAlt = !draft.days[currentDay][exId].isAlt;
+  draft.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(draft));
+  renderSession();
+}
+
+function saveDraft() {
+  const draft = getDraft();
+  draft.currentDay = currentDay;
+  draft.bodyWeight = document.getElementById('bodyWeightInput').value;
+  draft.steps = document.getElementById('stepsInput').value;
+  draft.notes = document.getElementById('sessionNotes').value;
+  draft.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(draft));
+}
+
+async function viewExerciseImage(title, fileName) {
+  const cfg = getCfg();
+  const modal = document.getElementById('imgModal');
+  const body = document.getElementById('imgModalBody');
+  document.getElementById('imgModalTitle').textContent = title;
+  modal.classList.add('open');
+
+  if (!cfg.url) {
+    body.innerHTML = `<p style="color:var(--warn); padding:20px 0;">${t('noUrlImg')}</p>`;
+    return;
+  }
+
+  if (ephemeralImageMemory.has(fileName)) {
+    body.innerHTML = `<img class="img-preview" src="${ephemeralImageMemory.get(fileName)}" alt="${title}" />`;
+    return;
+  }
+
+  body.innerHTML = `<p style="color:var(--muted); padding:30px 0;">${t('loadingImg')}</p>`;
+  try {
+    const reqUrl = `${cfg.url}?action=getImage&fileName=${encodeURIComponent(fileName)}`;
+    const res = await fetch(reqUrl, { redirect: 'follow' });
+    const data = await res.json();
+    if (data.ok && data.base64) {
+      const dataUrl = `data:${data.mimeType};base64,${data.base64}`;
+      ephemeralImageMemory.set(fileName, dataUrl);
+      body.innerHTML = `<img class="img-preview" src="${dataUrl}" alt="${title}" />`;
+    } else {
+      body.innerHTML = `<p style="color:var(--warn); padding:20px 0;">${data.error || t('imgNotFound')}</p>`;
+    }
+  } catch (err) {
+    body.innerHTML = `<p style="color:var(--danger); padding:20px 0;">${t('imgNetErr')}</p>`;
+  }
+}
+
+function closeImgModal(e) {
+  if (!e || e.target.id === 'imgModal') {
+    document.getElementById('imgModal').classList.remove('open');
+    document.getElementById('imgModalBody').innerHTML = '';
+  }
+}
+
+async function finishWorkout() {
+  const cfg = getCfg();
+  if (!cfg.url) {
+    openSettings();
+    showToast(t('toastEnterUrl'));
+    return;
+  }
+
+  const dayObj = PROGRAM.find(d => d.day === currentDay);
+  const draft = getDraft();
+  const savedExercises = (draft.days && draft.days[currentDay]) || {};
+
+  const exercisesPayload = dayObj.exercises.map(ex => {
+    const st = savedExercises[ex.id] || { isAlt: false, sets: [] };
+    const cleanSets = (st.sets || []).filter(s => s && (s.weight || s.reps));
+    return {
+      id: ex.id,
+      muscleAr: ex.muscleAr,
+      muscleEn: ex.muscleEn,
+      isAlt: !!st.isAlt,
+      activeNameAr: st.isAlt ? ex.altNameAr : ex.nameAr,
+      activeNameEn: st.isAlt ? ex.altNameEn : ex.nameEn,
+      sets: cleanSets
+    };
+  });
+
+  const payload = {
+    lang: cfg.lang || 'ar',
+    action: 'session_finish',
+    date: getLocalDateStr(),
+    dayNumber: dayObj.day,
+    sessionCode: dayObj.code,
+    sessionTitleAr: dayObj.titleAr,
+    sessionTitleEn: dayObj.titleEn,
+    bodyWeight: document.getElementById('bodyWeightInput').value,
+    manualSteps: document.getElementById('stepsInput').value,
+    notes: document.getElementById('sessionNotes').value,
+    exercises: exercisesPayload
+  };
+
+  const btn = document.getElementById('finishBtn');
+  btn.disabled = true;
+  btn.textContent = t('savingBtn');
+
+  try {
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error('Invalid server response'); }
+
+    if (data.ok) {
+      if (draft.days) delete draft.days[currentDay];
+      draft.steps = '';
+      draft.notes = '';
+      if (Number(cfg.ttlHours) === 0) {
+        localStorage.removeItem(STORAGE_KEYS.DRAFT);
+      } else {
+        localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(draft));
+      }
+      showToast('✅ ' + (data.message || 'Saved!'));
+      renderSession();
+      loadHistoryFromCloud();
+    } else {
+      showToast('⚠️ ' + (data.error || 'Server error'));
+    }
+  } catch (err) {
+    if (!navigator.onLine) {
+      const queue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE) || '[]');
+      payload.queuedAt = Date.now();
+      queue.push(payload);
+      localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(queue));
+      updateQueueBadge();
+      showToast(t('toastOfflineQueued'));
+    } else {
+      showToast('⚠️ ' + (err.message || 'Network error'));
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('finishBtn');
+  }
+}
+
+async function flushOfflineQueue() {
+  const cfg = getCfg();
+  if (!cfg.url || !navigator.onLine) return;
+  const queue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE) || '[]');
+  if (queue.length === 0) return;
+
+  const remaining = [];
+  for (const item of queue) {
+    try {
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(item)
+      });
+      const data = await res.json();
+      if (!data.ok) remaining.push(item);
+    } catch {
+      remaining.push(item);
+    }
+  }
+  if (remaining.length === 0) {
+    localStorage.removeItem(STORAGE_KEYS.QUEUE);
+    showToast(t('toastFlushed'));
+  } else {
+    localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(remaining));
+  }
+  updateQueueBadge();
+}
+
+function updateQueueBadge() {
+  const queue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE) || '[]');
+  const el = document.getElementById('queueBadge');
+  el.textContent = queue.length > 0 ? `${t('queuedBadge')}: ${queue.length}` : '';
+}
+
+async function loadHistoryFromCloud() {
+  const cfg = getCfg();
+  if (!cfg.url) return;
+  try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || 'null');
+    if (cached && cached.data) {
+      historyMap = cached.data;
+      renderSession();
+    }
+    const res = await fetch(`${cfg.url}?action=getHistory`, { redirect: 'follow' });
+    const data = await res.json();
+    if (data.ok && data.history) {
+      historyMap = data.history;
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify({ fetchedAt: Date.now(), data: historyMap }));
+      renderSession();
+    }
+  } catch {}
+}
+
+function openSettings() {
+  const cfg = getCfg();
+  document.getElementById('cfgUrl').value = cfg.url || DEFAULT_CLOUD_URL;
+  document.getElementById('cfgTtl').value = String(cfg.ttlHours ?? 48);
+  updateStorageMeter();
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function closeSettings(e) {
+  if (!e || e.target.id === 'settingsModal') {
+    document.getElementById('settingsModal').classList.remove('open');
+  }
+}
+
+function saveSettings() {
+  const existing = getCfg();
+  const cfg = {
+    url: document.getElementById('cfgUrl').value.trim() || DEFAULT_CLOUD_URL,
+    ttlHours: Number(document.getElementById('cfgTtl').value),
+    lang: existing.lang || 'ar'
+  };
+  localStorage.setItem(STORAGE_KEYS.CFG, JSON.stringify(cfg));
+  runAutoCacheCleanup();
+  closeSettings();
+  showToast(t('toastSavedCfg'));
+  loadHistoryFromCloud();
+}
+
+function showToast(msg) {
+  const tEl = document.getElementById('toast');
+  tEl.textContent = msg;
+  tEl.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { tEl.style.display = 'none'; }, 5000);
+}
+
+function updateNetworkBadge() {
+  const b = document.getElementById('netBadge');
+  if (navigator.onLine) {
+    b.textContent = t('online');
+    b.style.color = 'var(--accent)';
+    flushOfflineQueue();
+  } else {
+    b.textContent = t('offline');
+    b.style.color = 'var(--warn)';
+  }
+}
+
+window.addEventListener('online', updateNetworkBadge);
+window.addEventListener('offline', updateNetworkBadge);
+window.addEventListener('beforeunload', () => ephemeralImageMemory.clear());
+
+(function boot() {
+  runAutoCacheCleanup();
+  applyLanguageUI();
+  const draft = getDraft();
+  if (draft.currentDay) currentDay = draft.currentDay;
+  initDaysStrip();
+  renderSession();
+  updateNetworkBadge();
+  updateQueueBadge();
+  loadHistoryFromCloud();
+})();
+</script>
+</body>
+</html>
