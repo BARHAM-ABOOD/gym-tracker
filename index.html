@@ -293,9 +293,9 @@ const I18N = {
     stepsPlaceholder: 'مثلاً: 8500',
     notesPlaceholder: 'ملاحظات الحصة (طاقة التمرين، راحة المفاصل، ملاحظة لـ Gemini)...',
     finishBtn: '✅ إنهاء الحصة وحفظ التقرير',
-    savingBtn: '⏳ جاري الحفظ والإرسال...',
+    savingBtn: '⏳ جاري الحفظ في Drive...',
     restCardTitle: 'يوم راحة واستشفاء عضلي',
-    restCardDesc: 'لا توجد تمارين مقاومة اليوم. حافظ على هدف المشي (8,000 – 10,000 خطوة)؛ يمكنك إدخال خطوات اليوم أعلاه والضغط على زر الحفظ، أو تركها للتقرير الشهري.',
+    restCardDesc: 'لا توجد تمارين مقاومة اليوم. حافظ على هدف المشي (8,000 – 10,000 خطوة)؛ يمكنك إدخال خطوات اليوم أعلاه والضغط على زر الحفظ.',
     primaryTag: 'تمرين أساسي',
     altTag: 'تمرين بديل',
     targetLabel: 'المستهدف',
@@ -326,8 +326,8 @@ const I18N = {
     toastPurged: 'تم مسح جميع البيانات المؤقتة والكاش بنجاح.',
     toastSavedCfg: 'تم حفظ الإعدادات.',
     toastEnterUrl: 'أدخل رابط Google Apps Script في الإعدادات أولاً.',
-    toastOfflineQueued: '⚠️ الهاتف غير متصل بالإنترنت؛ حُفظ التقرير محلياً وسيُرفع فور عودة الشبكة.',
-    toastFlushed: '✅ تم إرسال التقارير المعلقة إلى السحابة.'
+    toastOfflineQueued: '⚠️ الهاتف غير متصل بالإنترنت؛ حُفظ التقرير محلياً وسيُرفع تلقائياً فور عودة الشبكة.',
+    toastFlushed: '✅ تم إرسال التقارير المعلقة إلى Drive.'
   },
   en: {
     appTitle: 'Gym Tracker',
@@ -342,9 +342,9 @@ const I18N = {
     stepsPlaceholder: 'e.g. 8500',
     notesPlaceholder: 'Session notes (energy level, joint comfort, notes for Gemini)...',
     finishBtn: '✅ Finish Session & Save Report',
-    savingBtn: '⏳ Saving & Syncing...',
+    savingBtn: '⏳ Saving to Drive...',
     restCardTitle: 'Active Recovery & Rest Day',
-    restCardDesc: 'No resistance training today. Aim for 8,000 – 10,000 steps; log your steps above and tap Save, or leave blank for monthly summary.',
+    restCardDesc: 'No resistance training today. Aim for 8,000 – 10,000 steps; log your steps above and tap Save.',
     primaryTag: 'Primary',
     altTag: 'Alternative',
     targetLabel: 'Target',
@@ -376,7 +376,7 @@ const I18N = {
     toastSavedCfg: 'Settings saved.',
     toastEnterUrl: 'Please enter the Google Apps Script URL in Settings first.',
     toastOfflineQueued: '⚠️ Phone is offline: Report saved locally and will auto-upload once online.',
-    toastFlushed: '✅ Queued reports uploaded to cloud.'
+    toastFlushed: '✅ Queued reports uploaded to Drive.'
   }
 };
 
@@ -681,7 +681,6 @@ function toggleLang() {
 }
 
 function runAutoCacheCleanup() {
-  // مسح أي طوابير قديمة من الإصدارات السابقة لمنع التكرار
   ['gym_offline_queue_v1', 'gym_offline_queue_v2', 'gym_offline_queue_v3', 'gym_offline_queue_v5'].forEach(k => {
     localStorage.removeItem(k);
   });
