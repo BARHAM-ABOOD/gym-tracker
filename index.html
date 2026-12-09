@@ -262,7 +262,7 @@
     </div>
     <div class="field-group">
       <label id="cfgTokenLabel"></label>
-      <input type="text" id="cfgToken" value="GYM_PRO_2026_KEY" />
+      <input type="text" id="cfgToken" value="3717037" />
     </div>
     <div class="field-group">
       <label id="cfgTtlLabel"></label>
@@ -637,11 +637,11 @@ const ephemeralImageMemory = new Map();
 function getCfg() {
   try {
     return Object.assign(
-      { url: '', token: 'GYM_PRO_2026_KEY', ttlHours: 48, lang: 'ar' },
+      { url: '', token: '3717037', ttlHours: 48, lang: 'ar' },
       JSON.parse(localStorage.getItem(STORAGE_KEYS.CFG) || '{}')
     );
   } catch {
-    return { url: '', token: 'GYM_PRO_2026_KEY', ttlHours: 48, lang: 'ar' };
+    return { url: '', token: '3717037', ttlHours: 48, lang: 'ar' };
   }
 }
 
@@ -1114,7 +1114,7 @@ async function loadHistoryFromCloud() {
 function openSettings() {
   const cfg = getCfg();
   document.getElementById('cfgUrl').value = cfg.url || '';
-  document.getElementById('cfgToken').value = cfg.token || 'GYM_PRO_2026_KEY';
+  document.getElementById('cfgToken').value = cfg.token || '3717037';
   document.getElementById('cfgTtl').value = String(cfg.ttlHours ?? 48);
   updateStorageMeter();
   document.getElementById('settingsModal').classList.add('open');
@@ -1130,7 +1130,7 @@ function saveSettings() {
   const existing = getCfg();
   const cfg = {
     url: document.getElementById('cfgUrl').value.trim(),
-    token: document.getElementById('cfgToken').value.trim() || 'GYM_PRO_2026_KEY',
+    token: document.getElementById('cfgToken').value.trim() || '3717037',
     ttlHours: Number(document.getElementById('cfgTtl').value),
     lang: existing.lang || 'ar'
   };
