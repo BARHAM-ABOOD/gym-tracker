@@ -261,10 +261,6 @@
       <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" />
     </div>
     <div class="field-group">
-      <label id="cfgTokenLabel"></label>
-      <input type="text" id="cfgToken" value="3717037" />
-    </div>
-    <div class="field-group">
       <label id="cfgTtlLabel"></label>
       <select id="cfgTtl">
         <option value="48" id="opt48"></option>
@@ -283,10 +279,8 @@
 </div>
 
 <script>
-// ==================== Default Cloud Connection (Embedded) ====================
+// ==================== Default Cloud Connection (No Password Needed) ====================
 const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxHLYPfsaHWcws4jFuXgUcfW1qsofanC9QyUw1FWTkWFvnyR6DstNrM-sagT-uHhvHV/exec';
-const DEFAULT_CLOUD_TOKEN = '3717037';
-const LEGACY_SCRIPT_ID = 'AKfycbx5rGfQTeb5VNCXIVLh4_Brx6BWRPraphDqK36ElFb8a8QPTCyJqhAofzZJrdfObZ03';
 
 // ==================== Bilingual Dictionary (AR / EN) ====================
 const I18N = {
@@ -320,12 +314,11 @@ const I18N = {
     repsPlaceholder: 'العدات',
     queuedBadge: '⏳ معلق للإرسال',
     loadingImg: '⏳ جاري جلب الصورة من Google Drive...',
-    noUrlImg: 'يرجى وضع رابط Google Apps Script في الإعدادات أولاً لجلب الصور من مجلد تمارين.',
+    noUrlImg: 'يرجى وضع رابط Google Apps Script في الإعدادات أولاً.',
     imgNotFound: 'الصورة غير متوفرة في مجلد تمارين بعد.',
     imgNetErr: 'تعذر الاتصال بـ Google Drive. تحقق من الإنترنت.',
     cfgModalTitle: '⚙️ إعدادات الربط وإدارة الكاش',
     cfgUrlLabel: 'رابط Google Apps Script (Web App URL)',
-    cfgTokenLabel: 'رمز الحماية (SECRET_TOKEN)',
     cfgTtlLabel: 'التنظيف التلقائي لمسودات التخزين المؤقت (TTL)',
     opt48: 'كل 48 ساعة (يومين) — موصى به',
     opt168: 'كل 7 أيام (أسبوع)',
@@ -375,7 +368,6 @@ const I18N = {
     imgNetErr: 'Failed to connect to Google Drive. Check your internet connection.',
     cfgModalTitle: '⚙️ Cloud Sync & Cache Settings',
     cfgUrlLabel: 'Google Apps Script Web App URL',
-    cfgTokenLabel: 'Security Token (SECRET_TOKEN)',
     cfgTtlLabel: 'Auto-Cleanup Timer for Local Cache (TTL)',
     opt48: 'Every 48 hours (2 days) — Recommended',
     opt168: 'Every 7 days (1 week)',
@@ -630,31 +622,25 @@ const PROGRAM = [
 
 // ==================== Local Cache & TTL Auto-Cleanup ====================
 const STORAGE_KEYS = {
-  CFG: 'gym_cfg_v2',
-  DRAFT: 'gym_draft_v2',
-  QUEUE: 'gym_offline_queue_v2',
-  HISTORY: 'gym_history_cache_v2'
+  CFG: 'gym_cfg_v3',
+  DRAFT: 'gym_draft_v3',
+  QUEUE: 'gym_offline_queue_v3',
+  HISTORY: 'gym_history_cache_v3'
 };
 
-// Images live in ephemeral RAM only (cleared on modal close or page unload)
 const ephemeralImageMemory = new Map();
 
 function getCfg() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CFG) || '{}');
-    const cfg = Object.assign(
-      { url: DEFAULT_CLOUD_URL, token: DEFAULT_CLOUD_TOKEN, ttlHours: 48, lang: 'ar' },
-      saved
-    );
-    // Auto-migrate if empty or pointing to legacy deployment URL
-    if (!cfg.url || cfg.url.includes(LEGACY_SCRIPT_ID)) {
+    const cfg = Object.assign({ url: DEFAULT_CLOUD_URL, ttlHours: 48, lang: 'ar' }, saved);
+    if (!cfg.url) {
       cfg.url = DEFAULT_CLOUD_URL;
-      cfg.token = DEFAULT_CLOUD_TOKEN;
       localStorage.setItem(STORAGE_KEYS.CFG, JSON.stringify(cfg));
     }
     return cfg;
   } catch {
-    return { url: DEFAULT_CLOUD_URL, token: DEFAULT_CLOUD_TOKEN, ttlHours: 48, lang: 'ar' };
+    return { url: DEFAULT_CLOUD_URL, ttlHours: 48, lang: 'ar' };
   }
 }
 
@@ -679,7 +665,6 @@ function applyLanguageUI() {
 
   document.getElementById('cfgModalTitle').textContent = t('cfgModalTitle');
   document.getElementById('cfgUrlLabel').textContent = t('cfgUrlLabel');
-  document.getElementById('cfgTokenLabel').textContent = t('cfgTokenLabel');
   document.getElementById('cfgTtlLabel').textContent = t('cfgTtlLabel');
   document.getElementById('opt48').textContent = t('opt48');
   document.getElementById('opt168').textContent = t('opt168');
@@ -899,8 +884,8 @@ function notifySessionStartedOnce() {
   const dayObj = PROGRAM.find(d => d.day === currentDay);
   fetch(cfg.url, {
     method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
-      token: cfg.token,
       action: 'session_start',
       date: getLocalDateStr(),
       sessionCode: dayObj ? dayObj.code : ''
@@ -975,7 +960,7 @@ async function viewExerciseImage(title, fileName) {
 
   body.innerHTML = `<p style="color:var(--muted); padding:30px 0;">${t('loadingImg')}</p>`;
   try {
-    const reqUrl = `${cfg.url}?action=getImage&fileName=${encodeURIComponent(fileName)}&token=${encodeURIComponent(cfg.token)}`;
+    const reqUrl = `${cfg.url}?action=getImage&fileName=${encodeURIComponent(fileName)}`;
     const res = await fetch(reqUrl);
     const data = await res.json();
     if (data.ok && data.base64) {
@@ -1025,7 +1010,6 @@ async function finishWorkout() {
   });
 
   const payload = {
-    token: cfg.token,
     lang: cfg.lang || 'ar',
     action: 'session_finish',
     date: getLocalDateStr(),
@@ -1044,7 +1028,11 @@ async function finishWorkout() {
   btn.textContent = t('savingBtn');
 
   try {
-    const res = await fetch(cfg.url, { method: 'POST', body: JSON.stringify(payload) });
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
     const data = await res.json();
     if (data.ok) {
       if (draft.days) delete draft.days[currentDay];
@@ -1083,7 +1071,11 @@ async function flushOfflineQueue() {
   const remaining = [];
   for (const item of queue) {
     try {
-      const res = await fetch(cfg.url, { method: 'POST', body: JSON.stringify(item) });
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(item)
+      });
       const data = await res.json();
       if (!data.ok) remaining.push(item);
     } catch {
@@ -1114,7 +1106,7 @@ async function loadHistoryFromCloud() {
       historyMap = cached.data;
       renderSession();
     }
-    const res = await fetch(`${cfg.url}?action=getHistory&token=${encodeURIComponent(cfg.token)}`);
+    const res = await fetch(`${cfg.url}?action=getHistory`);
     const data = await res.json();
     if (data.ok && data.history) {
       historyMap = data.history;
@@ -1128,7 +1120,6 @@ async function loadHistoryFromCloud() {
 function openSettings() {
   const cfg = getCfg();
   document.getElementById('cfgUrl').value = cfg.url || DEFAULT_CLOUD_URL;
-  document.getElementById('cfgToken').value = cfg.token || DEFAULT_CLOUD_TOKEN;
   document.getElementById('cfgTtl').value = String(cfg.ttlHours ?? 48);
   updateStorageMeter();
   document.getElementById('settingsModal').classList.add('open');
@@ -1144,7 +1135,6 @@ function saveSettings() {
   const existing = getCfg();
   const cfg = {
     url: document.getElementById('cfgUrl').value.trim() || DEFAULT_CLOUD_URL,
-    token: document.getElementById('cfgToken').value.trim() || DEFAULT_CLOUD_TOKEN,
     ttlHours: Number(document.getElementById('cfgTtl').value),
     lang: existing.lang || 'ar'
   };
